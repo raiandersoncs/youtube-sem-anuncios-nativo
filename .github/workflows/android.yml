@@ -9,23 +9,30 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
       - name: Descompactar projeto
         run: |
           unzip -o youtube-sem-anuncios-nativo-capacitor.zip -d project
           find project -maxdepth 3 | head -n 100
-
+      - name: Verificar www atualizado
+        run: |
+          INDEX=$(find project -path '*www/index.html' | head -n 1)
+          echo "index.html: $INDEX"
+          test -n "$INDEX"
+          wc -c "$INDEX"
+          grep -c 'SEARCH_INSTANCES' "$INDEX"
+          grep -c 'id="installSection"' "$INDEX"
+          grep -q 'SEARCH_INSTANCES' "$INDEX" || { echo 'ERRO: index.html sem SEARCH_INSTANCES (busca Invidious) - zip desatualizado'; exit 1; }
+          grep -q 'id="installSection"' "$INDEX" || { echo 'ERRO: index.html sem installSection'; exit 1; }
+          echo 'OK: www atualizado (busca Invidious + installSection)'
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 20
-
       - name: Setup JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
-
       - name: Instalar dependencias e compilar o APK
         run: |
           cd project
@@ -37,19 +44,21 @@ jobs:
           ls -la
           if [ -f package.json ]; then
             npm install
-            npx cap sync android || echo "cap sync indisponivel, seguindo com a pasta android do projeto"
           fi
+          npx cap sync android || echo "cap sync falhou, continuando..."
+          echo 'Verificando index.html copiado pelo cap sync:'
+          SYNCED_INDEX=$(find . -path '*assets/public/index.html' | head -n 1)
+          echo "index.html sincronizado: $SYNCED_INDEX"
+          test -n "$SYNCED_INDEX"
+          wc -c "$SYNCED_INDEX"
+          grep -q 'SEARCH_INSTANCES' "$SYNCED_INDEX" || { echo 'ERRO: index.html sincronizado sem SEARCH_INSTANCES'; exit 1; }
+          grep -q 'id="installSection"' "$SYNCED_INDEX" || { echo 'ERRO: index.html sincronizado sem installSection'; exit 1; }
+          echo 'OK: index.html sincronizado e atualizado'
           cd android
-          chmod +x gradlew
-          ./gradlew assembleDebug --stacktrace
-
-      - name: Localizar APK gerado
-        run: |
-          find . -name "app-debug.apk" -exec cp {} "$GITHUB_WORKSPACE/app-debug.apk" \;
-          ls -lh "$GITHUB_WORKSPACE/app-debug.apk"
-
+          ./gradlew assembleDebug
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: app-debug
-          path: app-debug.apk
+          path: project/**/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
