@@ -27,7 +27,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - name: Setup JDK 21
         uses: actions/setup-java@v4
         with:
@@ -45,7 +45,7 @@ jobs:
           if [ -f package.json ]; then
             npm install
           fi
-          npx cap sync android || echo "cap sync falhou, continuando..."
+          npx cap sync android
           echo 'Verificando index.html copiado pelo cap sync:'
           SYNCED_INDEX=$(find . -path '*assets/public/index.html' | head -n 1)
           echo "index.html sincronizado: $SYNCED_INDEX"
